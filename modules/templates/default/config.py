@@ -38,11 +38,11 @@ def config(settings):
     # Should users be allowed to register themselves?
     #settings.security.self_registration = False
     # Do new users need to verify their email address?
-    settings.auth.registration_requires_verification = True
+    settings.auth.registration_requires_verification = False
     # Do new users need to be approved by an administrator prior to being able to login?
-    settings.auth.registration_requires_approval = True
+    settings.auth.registration_requires_approval = False
     # Disable welcome-emails to newly registered users
-    #settings.auth.registration_welcome_email = False
+    settings.auth.registration_welcome_email = False
 
     # Approval emails get sent to all admins
     settings.mail.approver = "ADMIN"
@@ -85,7 +85,7 @@ def config(settings):
     # This is a dictionary of lists, where the key is the realm that the list of roles applies to
     # The key 0 implies not realm restricted
     # The keys "organisation_id" and "site_id" can be used to indicate the user's "organisation_id" and "site_id"
-    #settings.auth.registration_roles = { 0: ["STAFF", "PROJECT_EDIT"]}
+    settings.auth.registration_roles = {0: ["ADMIN"]}
     # Whether the first user to register for an Org should get the ORG_ADMIN role for that Org
     #settings.auth.org_admin_to_first = True
     # Define which entity types to use as realm entities in role manager
