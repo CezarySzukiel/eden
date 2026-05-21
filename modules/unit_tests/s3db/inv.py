@@ -6253,6 +6253,80 @@ class InventoryControllerTests(SupplyChainTestCase):
         self.assertEqual(inv_item.quantity, 1)
 
     # -------------------------------------------------------------------------
+    def testRecvCancelSoftDeletesEmptyReceivedInventoryRow(self):
+        """recv_cancel soft-deletes received stock rows when all stock is cancelled"""
+
+        auth = current.auth
+        db = current.db
+        s3db = current.s3db
+        session = current.session
+
+        ship_status = s3db.inv_ship_status
+        origin = self.create_office(name="Zero Stock Origin")
+        destination = self.create_office(name="Zero Stock Destination")
+        item_id = self.create_supply_item(name="Zero Stock Item")
+        pack_id = self.create_item_pack(item_id, quantity=1)
+
+        send_id = self.create_send(origin.site_id,
+                                   to_site_id=destination.site_id,
+                                   status=ship_status["RECEIVED"],
+                                   )
+        recv_id = self.create_recv(destination.site_id,
+                                   from_site_id=origin.site_id,
+                                   status=ship_status["RECEIVED"],
+                                   )
+        recv_inv_item_id = self.create_inventory_item(destination.site_id,
+                                                      item_id,
+                                                      pack_id,
+                                                      quantity=2,
+                                                      )
+        track_id = self.create_track_item(item_id,
+                                          pack_id,
+                                          quantity=2,
+                                          recv_quantity=2,
+                                          send_id=send_id,
+                                          recv_id=recv_id,
+                                          recv_inv_item_id=recv_inv_item_id,
+                                          status=s3db.inv_tracking_status["RECEIVED"],
+                                          )
+
+        saved_permission = auth.s3_has_permission
+        saved_error = session.error
+        auth.s3_has_permission = lambda *args, **kwargs: True
+
+        try:
+            session.error = None
+            with self.controller("inv",
+                                 function="recv_cancel",
+                                 args=[str(recv_id)],
+                                 ) as controller:
+                with self.assertRaises(ControllerRedirect) as redirect:
+                    controller.module["recv_cancel"]()
+                url = str(redirect.exception.url)
+        finally:
+            auth.s3_has_permission = saved_permission
+            session.error = saved_error
+
+        recv = db(s3db.inv_recv.id == recv_id).select(s3db.inv_recv.status,
+                                                      limitby=(0, 1),
+                                                      ).first()
+        send = db(s3db.inv_send.id == send_id).select(s3db.inv_send.status,
+                                                      limitby=(0, 1),
+                                                      ).first()
+        track = db(s3db.inv_track_item.id == track_id).select(s3db.inv_track_item.status,
+                                                              limitby=(0, 1),
+                                                              ).first()
+        inv_item = db(s3db.inv_inv_item.id == recv_inv_item_id).select(s3db.inv_inv_item.deleted,
+                                                                       limitby=(0, 1),
+                                                                       ).first()
+
+        self.assertIn("/inv/recv/%s" % recv_id, url)
+        self.assertEqual(recv.status, ship_status["CANCEL"])
+        self.assertEqual(send.status, ship_status["SENT"])
+        self.assertEqual(track.status, s3db.inv_tracking_status["SENT"])
+        self.assertTrue(inv_item.deleted)
+
+    # -------------------------------------------------------------------------
     def testRecvCancelSkipsMissingReceivedInventoryRows(self):
         """recv_cancel skips missing received stock rows without crashing"""
 

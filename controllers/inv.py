@@ -1093,20 +1093,28 @@ def recv_cancel():
     # and put them back in the track item record
     query = (tracktable.recv_id == recv_id) & \
             (tracktable.deleted == False)
-    recv_items = db(query).select(tracktable.recv_inv_item_id,
+    recv_items = db(query).select(tracktable.id,
+                                  tracktable.recv_inv_item_id,
                                   tracktable.recv_quantity,
                                   tracktable.send_id,
                                   )
     send_id = None
+    TRACK_STATUS_TRANSIT = s3db.inv_tracking_status["SENT"]
     for recv_item in recv_items:
         inv_item_id = recv_item.recv_inv_item_id
-        # This assumes that the inv_item has the quantity
-        quantity = inv_item_table.quantity - recv_item.recv_quantity
-        if quantity == 0:
-            db(inv_item_table.id == inv_item_id).delete()
-        else:
-            db(inv_item_table.id == inv_item_id).update(quantity = quantity)
-        db(tracktable.recv_id == recv_id).update(status = 2) # In transit
+        if inv_item_id:
+            query = (inv_item_table.id == inv_item_id) & \
+                    (inv_item_table.deleted == False)
+            inv_item = db(query).select(inv_item_table.quantity,
+                                        limitby = (0, 1)
+                                        ).first()
+            if inv_item:
+                quantity = inv_item.quantity - (recv_item.recv_quantity or 0)
+                if quantity == 0:
+                    db(inv_item_table.id == inv_item_id).update(deleted = True)
+                else:
+                    db(inv_item_table.id == inv_item_id).update(quantity = quantity)
+        db(tracktable.id == recv_item.id).update(status = TRACK_STATUS_TRANSIT)
         # @todo potential problem in that the send id should be the same for all track items but is not explicitly checked
         if send_id is None and recv_item.send_id is not None:
             send_id = recv_item.send_id
