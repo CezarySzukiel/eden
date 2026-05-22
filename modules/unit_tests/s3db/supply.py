@@ -620,6 +620,13 @@ class SupplyValidationTests(SupplyChainTestCase):
                      name="Shelter",
                      )
 
+        form = self.make_form(catalog_id=catalog_id,
+                              parent_item_category_id=parent_b,
+                              name="Shelter",
+                              )
+        SupplyCatalogModel.item_category_onvalidation(form)
+        self.assertEqual(form.errors, {})
+
         update = Storage(UPDATE="update")
         item = Storage(data={"catalog_id": catalog_id,
                              "name": "Shelter",
