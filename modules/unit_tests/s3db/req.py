@@ -1757,6 +1757,64 @@ class ReqCallbackTests(SupplyChainTestCase):
         self.assertEqual(req.commit_status, REQ_STATUS_NONE)
 
     # -------------------------------------------------------------------------
+    def testCommitOndeleteRecalculatesSkillRequestWithoutDeletedCommit(self):
+        """Deleted skill commits must no longer count towards committed quantities"""
+
+        db = current.db
+        s3db = current.s3db
+
+        office = self.create_office()
+        skill_id = self.create_skill("Deleted Header Skill")
+
+        req_id = self.create_request(office.site_id,
+                                     req_type=3,
+                                     commit_status=REQ_STATUS_NONE,
+                                     )
+        req_skill_id = self.create_request_skill(req_id,
+                                                 skill_ids=[skill_id],
+                                                 quantity=2,
+                                                 )
+        commit_id = self.create_commit(req_id,
+                                       site_id=office.site_id,
+                                       organisation_id=office.organisation_id,
+                                       )
+        self.create_commit_skill(commit_id,
+                                 skill_ids=[skill_id],
+                                 quantity=2,
+                                 )
+
+        rtable = s3db.req_req
+        stable = s3db.req_req_skill
+        ctable = s3db.req_commit
+
+        req = db(rtable.id == req_id).select(rtable.id,
+                                             rtable.type,
+                                             rtable.commit_status,
+                                             limitby=(0, 1),
+                                             ).first()
+        req_update_commit_quantities_and_status(req)
+
+        req_skill = db(stable.id == req_skill_id).select(stable.quantity_commit,
+                                                         limitby=(0, 1),
+                                                         ).first()
+        self.assertEqual(req_skill.quantity_commit, 2)
+
+        db(ctable.id == commit_id).update(deleted=True,
+                                          deleted_fk=json.dumps({"req_id": req_id}),
+                                          )
+        CommitModel.commit_ondelete(Storage(id=commit_id))
+
+        req_skill = db(stable.id == req_skill_id).select(stable.quantity_commit,
+                                                         limitby=(0, 1),
+                                                         ).first()
+        self.assertEqual(req_skill.quantity_commit, 0)
+
+        req = db(rtable.id == req_id).select(rtable.commit_status,
+                                             limitby=(0, 1),
+                                             ).first()
+        self.assertEqual(req.commit_status, REQ_STATUS_NONE)
+
+    # -------------------------------------------------------------------------
     def testCommitItemCallbacksUpdateCommitStatus(self):
         """Commit item callbacks update request quantities on add and delete"""
 
